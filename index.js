@@ -4,6 +4,7 @@ const http = require('http');
 http.createServer((req, res) => { res.writeHead(200); res.end('Castor Bot Mteja 1 Live'); }).listen(process.env.PORT || 3000, '0.0.0.0');
 
 const ADMIN = '25569257505';
+const MTEJA = '255699387929';
 const PRICE = '3,000 TSh';
 const PAY_NUMBER = '0699257505 (Airtel Money)';
 
@@ -17,12 +18,11 @@ async function start() {
         if (connection === 'close') { const shouldReconnect = lastDisconnect?.error?.output?.statusCode !== DisconnectReason.loggedOut; if (shouldReconnect) start(); }
         else if (connection === 'open') { console.log('✅ BOT IMEUNGANISHWA!'); }
     });
-    // Pairing code itatoka hapa - subiri Logs
     if (!sock.authState.creds.registered) {
         setTimeout(async () => {
             try {
-                const code = await sock.requestPairingCode(ADMIN);
-                console.log('CODE YAKO:', code);
+                const code = await sock.requestPairingCode(MTEJA);
+                console.log('CODE YAKO YA MTEJA:', code);
             } catch(e) { console.log('Pairing error:', e.message); }
         }, 3000);
     }
