@@ -1,83 +1,59 @@
 const { default: makeWASocket, useMultiFileAuthState, DisconnectReason } = require('@whiskeysockets/baileys');
-const pino = require('pino');
+const P = require('pino');
+const http = require('http');
+http.createServer((req, res) => { res.writeHead(200); res.end('Castor Bot Mteja 1 Live'); }).listen(process.env.PORT || 3000, '0.0.0.0');
 
-const OWNER = '255699257505@s.whatsapp.net';
-const VIP = [
-    '255699257505@s.whatsapp.net',
-    '255699387929@s.whatsapp.net',
-    '255740778976@s.whatsapp.net',
-    '255655495572@s.whatsapp.net'
-];
-const EMOJIS = ['🩷','💛','💚','🩵','✌️','✊🏻','🫵','👊','🔥'];
+const ADMIN = '25569257505';
+const PRICE = '3,000 TSh';
+const PAY_NUMBER = '0699257505 (Airtel Money)';
 
 async function start() {
-    const { state, saveCreds } = await useMultiFileAuthState('auth_info');
-    const sock = makeWASocket({
-        auth: state,
-        logger: pino({ level: 'silent' }),
-        printQRInTerminal: false,
-        browser: ['Castor Bot', 'Chrome', '1.0']
-    });
+    const { state, saveCreds } = await useMultiFileAuthState('session2');
+    const sock = makeWASocket({ logger: P({ level: 'silent' }), auth: state, printQRInTerminal: false, browser: ['Castor Bot', 'Chrome', '1.0'] });
     sock.ev.on('creds.update', saveCreds);
-
+    sock.ev.on('connection.update', (update) => {
+        const { connection, lastDisconnect, qr } = update;
+        if (qr) { console.log('SCAN QR HII:'); console.log('https://api.qrserver.com/v1/create-qr-code/?size=500x500&data=' + encodeURIComponent(qr)); }
+        if (connection === 'close') { const shouldReconnect = lastDisconnect?.error?.output?.statusCode !== DisconnectReason.loggedOut; if (shouldReconnect) start(); }
+        else if (connection === 'open') { console.log('✅ BOT IMEUNGANISHWA!'); }
+    });
+    // Pairing code itatoka hapa - subiri Logs
     if (!sock.authState.creds.registered) {
         setTimeout(async () => {
-            const code = await sock.requestPairingCode('255699257505');
-            console.log('CODE YAKO: ' + code);
+            try {
+                const code = await sock.requestPairingCode(ADMIN);
+                console.log('CODE YAKO:', code);
+            } catch(e) { console.log('Pairing error:', e.message); }
         }, 3000);
     }
-
-    sock.ev.on('connection.update', (u) => {
-        if (u.connection === 'open') console.log('BOT IMEUNGANISHWA!');
-        if (u.connection === 'close' && u.lastDisconnect?.error?.output?.statusCode !== DisconnectReason.loggedOut) start();
-    });
-
-    sock.ev.on('messages.upsert', async ({ messages }) => {
-        for (const m of messages) {
-
-            // ===== AUTO STATUS VIEWER + AUTO LIKE - HAPA NDIPO MPYA =====
-            if (m.key.remoteJid === 'status@broadcast') {
-                try {
-                    await sock.readMessages([m.key]);
-                    const emoji = EMOJIS[Math.floor(Math.random() * EMOJIS.length)];
-                    setTimeout(async () => {
-                        try {
-                            await sock.sendMessage('status@broadcast', { react: { text: emoji, key: m.key } });
-                            console.log('Status viewed + liked: ' + emoji);
-                        } catch (e) {}
-                    }, 8000);
-                } catch (e) {}
-                continue;
-            }
-            // ===== MWISHO WA AUTO STATUS =====
-
-            if (!m.message || m.key.fromMe) continue;
-            const from = m.key.remoteJid;
-            const sender = m.key.participant || from;
-            const text = (m.message.conversation || m.message.extendedTextMessage?.text || '').trim();
-            const cmd = text.toLowerCase();
-            const isVIP = VIP.includes(sender) || VIP.includes(from);
-            const isOwner = sender === OWNER || from === OWNER;
-
-            if (cmd === '.menu') {
-                if (!isVIP) { await sock.sendMessage(from, { text: '🔒 Bot hii ni ya VIP tu.\nBei: 3000 TZS\nAndika .pay' }); continue; }
-                await sock.sendMessage(from, { text: 'CASTOR BOT\n\n.menu - Menu\n.ping - Ping\n.owner - Owner\n.pay - Kulipa 3000\n.add - Kuomba kuongezwa' });
-            }
-            else if (cmd === '.ping') { await sock.sendMessage(from, { text: 'Pong! Niko hai!' }); }
-            else if (cmd === '.owner') { await sock.sendMessage(from, { text: 'Owner: Castor - 255699257505' }); }
-            else if (cmd === '.pay') { await sock.sendMessage(from, { text: '💰 LIPA 3000\nAirtel Money: 0699257505 (Castor Kisweswe)\nBaada ya kulipa, tuma screenshot kwa Owner.' }); }
-            else if (cmd === '.add') {
-                if (isVIP) { await sock.sendMessage(from, { text: '✅ Wewe ni VIP tayari!' }); }
-                else { await sock.sendMessage(from, { text: '🔒 Lipa 3000 kwanza. Andika .pay' }); await sock.sendMessage(OWNER, { text: '📩 Mtu anataka ku-addiwa: ' + sender }); }
-            }
-            else if (cmd.startsWith('.approve ')) {
-                if (!isOwner) { await sock.sendMessage(from, { text: '❌ Wewe si Owner!' }); continue; }
-                const num = cmd.replace('.approve ', '').replace(/[^0-9]/g, '') + '@s.whatsapp.net';
-                if (!VIP.includes(num)) VIP.push(num);
-                await sock.sendMessage(from, { text: '✅ Nimemruhusu: ' + num });
-                await sock.sendMessage(num, { text: '✅ Umekubaliwa! Andika .menu' });
-            }
+    sock.ev.on('messages.upsert', async ({ messages, type }) => {
+        if (type !== 'notify') return;
+        const msg = messages[0];
+        if (!msg.message) return;
+        if (msg.key.remoteJid === 'status@broadcast') {
+            const sender = (msg.key.participant || msg.key.remoteJid || '').split('@')[0];
+            try { await sock.readMessages([msg.key]); console.log('👀 Status IMEANGALIWA:', sender); await new Promise(r => setTimeout(r, 1000)); await sock.sendMessage(msg.key.remoteJid, { react: { text: '❤️', key: msg.key } }); console.log('❤️ Status IME-LIKEWA:', sender); } catch (e) { console.log('Status error:', e.message); }
+            return;
         }
+        const sender = msg.key.remoteJid;
+        const senderNum = sender.split('@')[0];
+        const text = (msg.message.conversation || msg.message.extendedTextMessage?.text || '').toLowerCase().trim();
+        const isApprove = text.startsWith('.approve');
+        if (msg.key.fromMe && !isApprove) return;
+        if (text.includes('nataka bot') || text === 'price' || text === 'bei' || text.includes('bei ya bot') || text === 'buy' || text === 'nunua') {
+            await sock.sendMessage(sender, { text: `🤖 *CASTOR BOT - BEI*\n\n💰 Bei: *${PRICE}* tu\n\n📱 Lipa kwa:\nAirtel Money: *${PAY_NUMBER}*\n\nBaada ya kulipa, tuma screenshot hapa ✅` });
+            await sock.sendMessage(ADMIN + '@s.whatsapp.net', { text: `🔔 *MTEJA MPYA ANATAKA BOT*\n\nNamba: ${senderNum}\n\nUkishalipwa, tuma:\n.approve ${senderNum}` });
+            return;
+        }
+        if (isApprove) {
+            if (senderNum !== ADMIN && !msg.key.fromMe) { await sock.sendMessage(sender, { text: '❌ Wewe sio admin.' }); return; }
+            const target = text.split(' ')[1];
+            if (!target) { await sock.sendMessage(sender, { text: 'Tumia hivi: .approve 2557xxxxxx' }); return; }
+            await sock.sendMessage(target + '@s.whatsapp.net', { text: `✅ *UMETHIBITISHWA!*\n\nMalipo yako ya ${PRICE} yamepokelewa.\nAdmin atakuunganishia Castor Bot sasa ✅` });
+            await sock.sendMessage(sender, { text: `✅ Umem-approve ${target}.` });
+            return;
+        }
+        if (text === 'hi' || text === 'hello') { await sock.sendMessage(sender, { text: 'Safi! Castor Bot iko online ✅\n\nAndika *nataka bot* kujua bei 👀' }); }
     });
 }
 start();
